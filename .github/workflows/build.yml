@@ -8,12 +8,14 @@ jobs:
     container: devkitpro/devkitarm
     steps:
       - uses: actions/checkout@v4
+      - name: Show files
+        run: ls -R
       - name: Install DS libraries
         run: dkp-pacman -Sy --noconfirm nds-dev
       - name: Build
         run: |
-          export PATH=$PATH:$DEVKITPRO/tools/bin
-          make
+          $DEVKITARM/bin/arm-none-eabi-gcc -O2 -Wall -march=armv5te -mtune=arm946e-s -I$DEVKITPRO/libnds/include -DARM9 source/main.c -specs=ds_arm9.specs -g -L$DEVKITPRO/libnds/lib -lnds9 -o pocketbrawlers.elf
+          $DEVKITPRO/tools/bin/ndstool -c pocketbrawlers.nds -9 pocketbrawlers.elf
       - uses: actions/upload-artifact@v4
         with:
           name: pocketbrawlers-nds
