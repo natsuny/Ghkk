@@ -1,0 +1,153 @@
+#include <nds.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+#define TEAM 3
+#define BAR_MAX 600
+
+enum { ROLE_BASH, ROLE_BOOST, ROLE_PATCH };
+
+typedef struct {
+    const char *name;
+    int role, maxhp, hp, atk, speed, charge;
+} Fig;
+
+static PrintConsole topScreen, botScreen;
+static Fig pl[TEAM], foe[TEAM];
+static int target = 0, plBuff = 0, foeBuff = 0, state = 0;
+static char msg[32] = "Battle start!";
+
+static void setFig(Fig *f, const char *n, int role, int hp, int atk, int spd) {
+    f->name = n; f->role = role; f->maxhp = f->hp = hp;
+    f->atk = atk; f->speed = spd; f->charge = 0;
+}
+
+static void reset(void) {
+    setFig(&pl[0], "Brickbot", ROLE_BASH, 60, 9, 5);
+    setFig(&pl[1], "Sparkle",  ROLE_BOOST, 45, 4, 6);
+    setFig(&pl[2], "Patchy",   ROLE_PATCH, 50, 5, 4);
+    setFig(&foe[0], "Rustjaw", ROLE_BASH, 55, 8, 4);
+    setFig(&foe[1], "Gizmo",   ROLE_BOOST, 45, 4, 5);
+    setFig(&foe[2], "Wobblo",  ROLE_PATCH, 50, 5, 4);
+    target = 0; plBuff = foeBuff = state = 0;
+    snprintf(msg, sizeof msg, "Battle start!");
+    consoleSelect(&topScreen); consoleClear();
+    consoleSelect(&botScreen); consoleClear();
+}
+
+static int alive(Fig *t) { int n = 0; for (int i = 0; i < TEAM; i++) if (t[i].hp > 0) n++; return n; }
+
+static int nextAlive(Fig *t, int from) {
+    for (int i = 0; i < TEAM; i++) { int k = (from + i) % TEAM; if (t[k].hp > 0) return k; }
+    return 0;
+}
+
+static void fire(Fig *a, Fig *allies, Fig *enemies, int tgt, int *buff) {
+    int dmg = a->atk + rand() % 4;
+    if (*buff > 0 && a->role != ROLE_BOOST) { dmg = dmg * 3 / 2; (*buff)--; }
+    if (a->role == ROLE_PATCH) {
+        int low = 0;
+        for (int i = 0; i < TEAM; i++)
+            if (allies[i].hp > 0 && (allies[low].hp <= 0 || allies[i].hp < allies[low].hp)) low = i;
+        allies[low].hp += dmg * 2;
+        if (allies[low].hp > allies[low].maxhp) allies[low].hp = allies[low].maxhp;
+        snprintf(msg, sizeof msg, "%s heals %s", a->name, allies[low].name);
+    } else {
+        Fig *t = &enemies[tgt];
+        t->hp -= dmg; if (t->hp < 0) t->hp = 0;
+        if (a->role == ROLE_BOOST) { *buff = 3; snprintf(msg, sizeof msg, "%s buffs team!", a->name); }
+        else snprintf(msg, sizeof msg, "%s hits %s -%d", a->name, t->name, dmg);
+    }
+    a->charge = 0;
+}
+
+static void bar(char *o, int v, int max, int w) {
+    int n = v * w / max; if (n < 0) n = 0; if (n > w) n = w;
+    for (int i = 0; i < w; i++) o[i] = i < n ? '#' : '.';
+    o[w] = 0;
+}
+
+static void draw(void) {
+    char b[16];
+    consoleSelect(&topScreen);
+    printf("\x1b[0;0H== POCKET BRAWLERS ==");
+    printf("\x1b[2;0HENEMIES  (Up/Down = target)");
+    for (int i = 0; i < TEAM; i++) {
+        bar(b, foe[i].hp, foe[i].maxhp, 10);
+        printf("\x1b[%d;0H%c %-8s [%s] %3d  ", 4 + i * 2, i == target ? '>' : ' ', foe[i].name, b, foe[i].hp);
+    }
+    printf("\x1b[11;0HYOUR TEAM  %s", plBuff > 0 ? "(BUFFED)" : "        ");
+    for (int i = 0; i < TEAM; i++) {
+        bar(b, pl[i].hp, pl[i].maxhp, 10);
+        printf("\x1b[%d;0H  %-8s [%s] %3d  ", 13 + i * 2, pl[i].name, b, pl[i].hp);
+    }
+    printf("\x1b[20;0H%-30s", msg);
+    if (state == 1) printf("\x1b[22;0HYOU WIN!  Press START   ");
+    if (state == 2) printf("\x1b[22;0HYOU LOSE. Press START   ");
+
+    consoleSelect(&botScreen);
+    printf("\x1b[0;0HTAP A FIGURE WHEN READY!");
+    for (int i = 0; i < TEAM; i++) {
+        bar(b, pl[i].charge, BAR_MAX, 12);
+        int ready = pl[i].charge >= BAR_MAX && pl[i].hp > 0;
+        const char *role = pl[i].role == ROLE_BASH ? "attack" : pl[i].role == ROLE_BOOST ? "buff" : "heal";
+        printf("\x1b[%d;0H%s %-8s (%s)      ", 3 + i * 6, ready ? "[FIRE]" : "[    ]", pl[i].name, role);
+        printf("\x1b[%d;0H  [%s]        ", 4 + i * 6, b);
+    }
+}
+
+int main(void) {
+    videoSetMode(MODE_0_2D);
+    videoSetModeSub(MODE_0_2D);
+    vramSetBankA(VRAM_A_MAIN_BG);
+    vramSetBankC(VRAM_C_SUB_BG);
+    consoleInit(&topScreen, 3, BgType_Text4bpp, BgSize_T_256x256, 31, 0, true, true);
+    consoleInit(&botScreen, 3, BgType_Text4bpp, BgSize_T_256x256, 31, 0, false, true);
+    srand(time(NULL));
+    reset();
+
+    while (1) {
+        swiWaitForVBlank();
+        scanKeys();
+        int down = keysDown();
+        if (down & KEY_START) reset();
+
+        if (state == 0) {
+            if (down & KEY_DOWN) target = nextAlive(foe, target + 1);
+            if (down & KEY_UP) {
+                for (int s = 1; s <= TEAM; s++) {
+                    int k = (target + TEAM - s) % TEAM;
+                    if (foe[k].hp > 0) { target = k; break; }
+                }
+            }
+            if (foe[target].hp <= 0) target = nextAlive(foe, target);
+
+            int pick = -1;
+            if (down & KEY_A) pick = 0;
+            if (down & KEY_B) pick = 1;
+            if (down & KEY_Y) pick = 2;
+            if (down & KEY_TOUCH) {
+                touchPosition t; touchRead(&t);
+                int row = t.py / 8;
+                for (int i = 0; i < TEAM; i++) if (row >= 3 + i * 6 && row <= 5 + i * 6) pick = i;
+            }
+            if (pick >= 0 && pl[pick].hp > 0 && pl[pick].charge >= BAR_MAX)
+                fire(&pl[pick], pl, foe, target, &plBuff);
+
+            for (int i = 0; i < TEAM; i++) {
+                if (pl[i].hp > 0 && pl[i].charge < BAR_MAX) pl[i].charge += pl[i].speed;
+                if (foe[i].hp > 0) {
+                    foe[i].charge += foe[i].speed;
+                    if (foe[i].charge >= BAR_MAX)
+                        fire(&foe[i], foe, pl, nextAlive(pl, rand() % TEAM), &foeBuff);
+                }
+            }
+            if (foe[target].hp <= 0 && alive(foe)) target = nextAlive(foe, target);
+            if (!alive(foe)) state = 1;
+            else if (!alive(pl)) state = 2;
+        }
+        draw();
+    }
+    return 0;
+}
