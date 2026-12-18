@@ -14,7 +14,9 @@ jobs:
         run: dkp-pacman -Sy --noconfirm nds-dev || true
       - name: Build
         run: |
-          $DEVKITARM/bin/arm-none-eabi-gcc -O2 -Wall -march=armv5te -mtune=arm946e-s -I$DEVKITPRO/libnds/include -DARM9 source/main.c -specs=ds_arm9.specs -g -L$DEVKITPRO/libnds/lib -lnds9 -o pocketbrawlers.elf
+          SRC=$(find . -iname 'main*' -not -path './.git/*' | head -n 1)
+          echo "Using: $SRC"
+          $DEVKITARM/bin/arm-none-eabi-gcc -O2 -Wall -march=armv5te -mtune=arm946e-s -I$DEVKITPRO/libnds/include -DARM9 -x c "$SRC" -specs=ds_arm9.specs -g -L$DEVKITPRO/libnds/lib -lnds9 -o pocketbrawlers.elf
           $DEVKITPRO/tools/bin/ndstool -c pocketbrawlers.nds -9 pocketbrawlers.elf
       - uses: actions/upload-artifact@v4
         with:
