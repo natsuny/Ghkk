@@ -1,0 +1,13 @@
+.RECIPEPREFIX := >
+TARGET := pocketbrawlers
+ARCH := -march=armv5te -mtune=arm946e-s
+CFLAGS := -O2 -Wall $(ARCH) -I$(DEVKITPRO)/libnds/include -DARM9
+LDFLAGS := -specs=ds_arm9.specs -g $(ARCH) -L$(DEVKITPRO)/libnds/lib -lnds9
+
+all: $(TARGET).nds
+
+$(TARGET).elf: source/main.c
+> $(DEVKITARM)/bin/arm-none-eabi-gcc $(CFLAGS) source/main.c $(LDFLAGS) -o $@
+
+$(TARGET).nds: $(TARGET).elf
+> $(DEVKITPRO)/tools/bin/ndstool -c $@ -9 $<
