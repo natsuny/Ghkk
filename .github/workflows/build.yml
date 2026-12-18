@@ -16,8 +16,10 @@ jobs:
         run: |
           SRC=$(find . -iname 'main*' -not -path './.git/*' | head -n 1)
           echo "Using: $SRC"
-          $DEVKITARM/bin/arm-none-eabi-gcc -O2 -Wall -march=armv5te -mtune=arm946e-s -I$DEVKITPRO/libnds/include -DARM9 -x c "$SRC" -specs=ds_arm9.specs -g -L$DEVKITPRO/libnds/lib -lnds9 -o pocketbrawlers.elf
-          $DEVKITPRO/tools/bin/ndstool -c pocketbrawlers.nds -9 pocketbrawlers.elf
+          CALICO=$DEVKITPRO/calico
+          ls $CALICO
+          $DEVKITARM/bin/arm-none-eabi-gcc -O2 -Wall -march=armv5te -mtune=arm946e-s -I$DEVKITPRO/libnds/include -I$CALICO/include -D__NDS__ -DARM9 -x c "$SRC" -specs=$CALICO/share/ds9.specs -g -L$DEVKITPRO/libnds/lib -L$CALICO/lib -lnds9 -lcalico_ds9 -o pocketbrawlers.elf
+          $DEVKITPRO/tools/bin/ndstool -c pocketbrawlers.nds -7 $CALICO/bin/ds7_maine.elf -9 pocketbrawlers.elf
       - uses: actions/upload-artifact@v4
         with:
           name: pocketbrawlers-nds
